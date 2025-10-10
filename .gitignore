@@ -16,3 +16,4 @@ tests/output
 ansible_collections/
 CLAUDE.md
 tests/integration/kubeconfig-kind
+.claude
