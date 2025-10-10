@@ -19,3 +19,34 @@ When running from the imperative container or another fixed working directory,
 pass the repository root explicitly, for example **`-e pattern_dir=/git/repo`** (or add
 equivalent extra vars via **`clusterGroup.imperative.extraPlaybookArgs`** in the
 clustergroup chart).
+
+## Utility Scripts
+
+The collection includes utility scripts in the `scripts/` directory:
+
+### convert_v2_to_v3.py
+
+A migration utility to convert values-secret files from version 2.0 to version 3.0 format.
+
+```bash
+# Convert a v2 secrets file to v3 format
+python scripts/convert_v2_to_v3.py old-values-v2.yaml new-values-v3.yaml
+
+# Auto-generate output filename
+python scripts/convert_v2_to_v3.py old-values-v2.yaml
+```
+
+Key features:
+- Automatically converts all v2.0 syntax to v3.0 equivalents
+- Handles vault policies, file references, generation instructions
+- Extracts global settings and optimizes secret structure
+- Comprehensive error handling and validation
+- Detailed conversion logging and warnings
+
+See `scripts/README.md` for complete documentation and examples.
+
+## Documentation
+
+For detailed information about modules, roles, and testing, see:
+- `tests/integration/README.md` - Integration testing guide
+- `scripts/README.md` - Utility scripts documentation
