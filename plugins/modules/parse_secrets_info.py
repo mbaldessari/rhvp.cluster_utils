@@ -143,7 +143,10 @@ def run(module):
     elif version == "2.0":
         parsed_secret_obj = ParseSecretsV2(module, syaml, secrets_backing_store, secrets_phase)
     else:
-        module.fail_json(f"Unsupported secrets file version: {version}. Only versions 2.0 and 3.0 are supported.")
+        module.fail_json(
+            f"Unsupported secrets file version: {version}. Only versions 2.0 and 3.0 are supported."
+        )
+        return
     parsed_secret_obj.parse()
 
     results["failed"] = False
