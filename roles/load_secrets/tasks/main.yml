@@ -38,6 +38,13 @@
     - (secrets_yaml.version | default('2.0')) is version('2.0', '>=')
     - (secrets_yaml.bootstrap_secrets | default([]) | length) > 0
 
+- name: Override secrets backing store for V3 format
+  ansible.builtin.set_fact:
+    secrets_backing_store: "{{ secrets_yaml.secretstore }}"
+  when:
+    - (secrets_yaml.version | default('2.0')) is version('3.0', '>=')
+    - secrets_yaml.secretstore is defined
+
 - name: Parse secrets data
   no_log: "{{ hide_sensitive_output | default(true) }}"
   parse_secrets_info:
@@ -72,6 +79,14 @@
     - secrets_backing_store in ["kubernetes", "none"]
     - (secrets_yaml.version | default('2.0')) is version('2.0', '>=')
 
+- name: Load secrets into AWS Secrets Manager
+  no_log: "{{ hide_sensitive_output | default(true) }}"
+  vault_load_secrets:
+    values_secrets_plaintext: "{{ values_secrets_data }}"
+  when:
+    - secrets_backing_store == "aws-secrets-manager"
+    - (secrets_yaml.version | default('2.0')) is version('3.0', '>=')
+
 - name: Load secrets using designated role and tasks
   ansible.builtin.include_role:
     name: "{{ secrets_role }}"
@@ -82,6 +97,8 @@
     parsed_secrets: "{{ secrets_results.parsed_secrets }}"
     unique_vault_prefixes: "{{ secrets_results.unique_vault_prefixes | default([]) }}"
     secrets_install_phase: "{{ secrets_phase | default('late') }}"
+  when:
+    - secrets_backing_store != "aws-secrets-manager"
 
 - name: Mark bootstrap secrets as loaded this playbook run after early-phase apply
   ansible.builtin.set_fact:
