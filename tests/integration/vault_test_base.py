@@ -116,16 +116,23 @@ class VaultTestBase(unittest.TestCase):
         """Wait for Vault to be ready"""
         print("Waiting for Vault to be ready...")
         start_time = time.time()
+        last_exc = None
+        last_status = None
         while time.time() - start_time < timeout:
             try:
                 response = requests.get(f"{cls.vault_addr}/v1/sys/health", timeout=5)
                 if response.status_code in [200, 429, 472, 473]:
                     print("Vault is ready!")
                     return
-            except requests.RequestException:
-                pass
+                last_status = response.status_code
+                last_exc = None
+            except requests.RequestException as exc:
+                last_exc = exc
             time.sleep(2)
-        raise Exception("Vault did not become ready within timeout")
+        detail = f"exception: {last_exc}" if last_exc else f"status code: {last_status}"
+        raise TimeoutError(
+            f"Vault at {cls.vault_addr}/v1/sys/health did not become ready within {timeout}s. Last {detail}"
+        ) from last_exc
 
     @classmethod
     def _subclass_setup(cls):
