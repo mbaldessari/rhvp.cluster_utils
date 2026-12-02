@@ -18,7 +18,7 @@ class VaultTestBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         """Set up Vault container and wait for it to be ready"""
-        cls.vault_addr = "http://localhost:8200"
+        cls.vault_addr = "http://127.0.0.1:8200"
         cls.vault_token = "myroot"
         cls.test_dir = Path(__file__).parent
         cls.collection_root = cls.test_dir.parent.parent
@@ -69,7 +69,7 @@ class VaultTestBase(unittest.TestCase):
                 "vault-data:/vault/data",
                 "-v",
                 f"{cls.test_dir}/vault-config:/vault/config",
-                "docker.io/hashicorp/vault:1.15.2",
+                "docker.io/hashicorp/vault:2.2.2",
                 "vault",
                 "server",
                 "-dev",
