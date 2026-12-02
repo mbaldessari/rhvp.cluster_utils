@@ -162,6 +162,8 @@ class KubernetesIntegrationTest(unittest.TestCase):
         """Wait for cluster to be ready"""
         print("Waiting for cluster to be ready...")
         start_time = time.time()
+        last_exc = None
+        last_result = None
         while time.time() - start_time < timeout:
             try:
                 result = subprocess.run(
@@ -181,10 +183,20 @@ class KubernetesIntegrationTest(unittest.TestCase):
                 if result.returncode == 0 and "Ready" in result.stdout:
                     print("Cluster is ready!")
                     return
-            except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
-                pass
+                last_result = result
+                last_exc = None
+            except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+                last_exc = exc
             time.sleep(5)
-        raise Exception("Kind cluster did not become ready within timeout")
+        if last_exc:
+            detail = f"exception: {last_exc}"
+        elif last_result:
+            detail = f"returncode: {last_result.returncode}, stderr: {last_result.stderr}"
+        else:
+            detail = "no response received"
+        raise TimeoutError(
+            f"Kind cluster did not become ready within {timeout}s. Last {detail}"
+        ) from last_exc
 
     def _kubectl_command(self, *args):
         """Run kubectl command with the test kubeconfig"""

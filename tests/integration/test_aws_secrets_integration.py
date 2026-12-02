@@ -178,6 +178,8 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
         """Wait for LocalStack to be ready"""
         print("Waiting for LocalStack to be ready...")
         start_time = time.time()
+        last_exc = None
+        last_status = None
         while time.time() - start_time < timeout:
             try:
                 response = requests.get(
@@ -192,10 +194,16 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                     ):
                         print("LocalStack Secrets Manager is ready!")
                         return
-            except requests.RequestException:
-                pass
+                last_status = response.status_code
+                last_exc = None
+            except requests.RequestException as exc:
+                last_exc = exc
             time.sleep(2)
-        raise Exception("LocalStack did not become ready within timeout")
+        url = f"http://localhost:{cls.localstack_port}/_localstack/health"
+        detail = f"exception: {last_exc}" if last_exc else f"status code: {last_status}"
+        raise TimeoutError(
+            f"LocalStack at {url} did not become ready within {timeout}s. Last {detail}"
+        ) from last_exc
 
     @classmethod
     def _test_connectivity(cls):
