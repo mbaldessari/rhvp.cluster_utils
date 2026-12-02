@@ -47,7 +47,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
 
         # Set up AWS environment variables
         cls.aws_env = {
-            "AWS_ENDPOINT_URL": f"http://localhost:{cls.localstack_port}",
+            "AWS_ENDPOINT_URL": f"http://127.0.0.1:{cls.localstack_port}",
             "AWS_ACCESS_KEY_ID": "test",
             "AWS_SECRET_ACCESS_KEY": "test",
             "AWS_DEFAULT_REGION": "us-east-1",
@@ -139,7 +139,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "DEBUG=1",
                 "-e",
                 "PERSISTENCE=0",
-                "docker.io/localstack/localstack:latest",
+                "docker.io/localstack/localstack:4.4.0",
             ],
             capture_output=True,
             text=True,
@@ -183,7 +183,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
         while time.time() - start_time < timeout:
             try:
                 response = requests.get(
-                    f"http://localhost:{cls.localstack_port}/_localstack/health",
+                    f"http://127.0.0.1:{cls.localstack_port}/_localstack/health",
                     timeout=5,
                 )
                 if response.status_code == 200:
@@ -199,7 +199,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
             except requests.RequestException as exc:
                 last_exc = exc
             time.sleep(2)
-        url = f"http://localhost:{cls.localstack_port}/_localstack/health"
+        url = f"http://127.0.0.1:{cls.localstack_port}/_localstack/health"
         detail = f"exception: {last_exc}" if last_exc else f"status code: {last_status}"
         raise TimeoutError(
             f"LocalStack at {url} did not become ready within {timeout}s. Last {detail}"
@@ -217,7 +217,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "secretsmanager",
                 "list-secrets",
                 "--endpoint-url",
-                f"http://localhost:{cls.localstack_port}",
+                f"http://127.0.0.1:{cls.localstack_port}",
             ],
             capture_output=True,
             text=True,
@@ -242,7 +242,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "secretsmanager",
                 "list-secrets",
                 "--endpoint-url",
-                f"http://localhost:{cls.localstack_port}",
+                f"http://127.0.0.1:{cls.localstack_port}",
                 "--query",
                 "SecretList[].Name",
                 "--output",
@@ -267,7 +267,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                             secret_name,
                             "--force-delete-without-recovery",
                             "--endpoint-url",
-                            f"http://localhost:{cls.localstack_port}",
+                            f"http://127.0.0.1:{cls.localstack_port}",
                         ],
                         capture_output=True,
                         text=True,
@@ -299,7 +299,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "--secret-string",
                 json.dumps(secret_data),
                 "--endpoint-url",
-                "http://localhost:4566",
+                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -319,7 +319,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "--secret-id",
                 "test-basic-secret",
                 "--endpoint-url",
-                "http://localhost:4566",
+                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -398,7 +398,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
       rhvp.cluster_utils.vault_load_secrets:
         values_secrets: "{test_values_file}"
       environment:
-        AWS_ENDPOINT_URL: "http://localhost:4566"
+        AWS_ENDPOINT_URL: "http://127.0.0.1:4566"
         AWS_ACCESS_KEY_ID: "test"
         AWS_SECRET_ACCESS_KEY: "test"
         AWS_DEFAULT_REGION: "us-east-1"
@@ -502,7 +502,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
       rhvp.cluster_utils.vault_load_secrets:
         values_secrets: "{test_values_file}"
       environment:
-        AWS_ENDPOINT_URL: "http://localhost:4566"
+        AWS_ENDPOINT_URL: "http://127.0.0.1:4566"
         AWS_ACCESS_KEY_ID: "test"
         AWS_SECRET_ACCESS_KEY: "test"
         AWS_DEFAULT_REGION: "us-east-1"
@@ -569,7 +569,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
       rhvp.cluster_utils.vault_load_secrets:
         values_secrets: "{test_values_file}"
       environment:
-        AWS_ENDPOINT_URL: "http://localhost:4566"
+        AWS_ENDPOINT_URL: "http://127.0.0.1:4566"
         AWS_ACCESS_KEY_ID: "test"
         AWS_SECRET_ACCESS_KEY: "test"
         AWS_DEFAULT_REGION: "us-east-1"
@@ -637,7 +637,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "secretsmanager",
                 "list-secrets",
                 "--endpoint-url",
-                "http://localhost:4566",
+                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -676,7 +676,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                         "--secret-id",
                         secret_name,
                         "--endpoint-url",
-                        "http://localhost:4566",
+                        "http://127.0.0.1:4566",
                     ],
                     capture_output=True,
                     text=True,
@@ -754,7 +754,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                         "--secret-id",
                         secret_name,
                         "--endpoint-url",
-                        "http://localhost:4566",
+                        "http://127.0.0.1:4566",
                     ],
                     capture_output=True,
                     text=True,
@@ -805,7 +805,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "secretsmanager",
                 "list-secrets",
                 "--endpoint-url",
-                "http://localhost:4566",
+                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -839,7 +839,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                         "--secret-id",
                         secret_name,
                         "--endpoint-url",
-                        "http://localhost:4566",
+                        "http://127.0.0.1:4566",
                     ],
                     capture_output=True,
                     text=True,

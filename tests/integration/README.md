@@ -71,7 +71,7 @@ The Vault tests use a Vault container configured with:
 #### AWS Test Configuration
 The AWS tests use LocalStack to simulate AWS Secrets Manager:
 - **Address**: `http://localhost:4566`
-- **Container**: `localstack/localstack:latest`
+- **Container**: `localstack/localstack:4.4.0` (last version to not require a licenses token)
 - **Services**: AWS Secrets Manager enabled
 - **Mode**: Development mode (no persistence)
 
