@@ -1,1 +1,1 @@
-ignore-2.18.txt
+ignore.txt
