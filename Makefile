@@ -38,12 +38,12 @@ ansible-lint: ## run ansible lint on ansible/ folder
 
 .PHONY: ansible-sanitytest
 ansible-sanitytest: ## run ansible unit tests
-	ansible-test sanity --venv --python 3.11 --python 3.12
+	ansible-test sanity --venv
 
 .PHONY: ansible-unittest
 ansible-unittest: ## run ansible unit tests
 	rm -rf tests/output
-	ansible-test units --venv --python 3.11 --python 3.12
+	ansible-test units --venv
 
 .PHONY: test
 test: ansible-sanitytest ansible-unittest integration-test-all test-converter ## Run all tests (sanity + unit + integration and converter)
