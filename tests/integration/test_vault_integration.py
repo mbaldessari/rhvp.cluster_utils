@@ -5,6 +5,7 @@ Integration test for vault_load_secrets with real HashiCorp Vault
 
 import os
 import subprocess
+import sys
 import tempfile
 
 import requests
@@ -54,6 +55,7 @@ class VaultIntegrationTest(VaultTestBase):
   connection: local
   gather_facts: false
   vars:
+    ansible_python_interpreter: "{sys.executable}"
     vault_addr: "{self.vault_addr}"
     vault_token: "{self.vault_token}"
   tasks:

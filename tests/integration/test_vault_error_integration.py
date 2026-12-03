@@ -5,6 +5,7 @@ Integration test for error handling using Ansible playbook mechanism
 
 import os
 import subprocess
+import sys
 import tempfile
 
 from vault_test_base import VaultTestBase
@@ -58,6 +59,8 @@ secrets:
 - hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    ansible_python_interpreter: "{sys.executable}"
   tasks:
     - name: Load secrets with errors into vault
       rhvp.cluster_utils.vault_load_secrets:

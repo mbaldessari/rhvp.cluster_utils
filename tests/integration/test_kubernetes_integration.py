@@ -275,6 +275,8 @@ secrets:
 - hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    ansible_python_interpreter: "{sys.executable}"
   tasks:
     - name: Load secrets into Kubernetes
       rhvp.cluster_utils.vault_load_secrets:
@@ -420,6 +422,8 @@ secrets:
 - hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    ansible_python_interpreter: "{sys.executable}"
   tasks:
     - name: Load secrets with ini+base64 into Kubernetes
       rhvp.cluster_utils.vault_load_secrets:
