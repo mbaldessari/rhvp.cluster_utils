@@ -13,7 +13,7 @@ The v2 to v3 converter automates the migration process from the legacy v2.0 secr
 ### Key Conversions
 
 | v2.0 Feature | v3.0 Equivalent | Notes |
-|--------------|-----------------|-------|
+| ------------ | --------------- | ----- |
 | `backingStore: vault` | `secretstore: "vault"` | Also converts `k8s` → `kubernetes` |
 | `vaultPolicies:` | `policies:` | Converts HCL policy syntax to simplified YAML |
 | `secrets:` (list) | `secrets:` (dict) | Changes from array to object structure |
