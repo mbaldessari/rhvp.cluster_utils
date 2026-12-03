@@ -62,8 +62,12 @@ integration-test-vault: ## Run full integration tests including Ansible playbook
 	cd tests/integration && export ANSIBLE_COLLECTIONS_PATH=$(shell pwd)/../.. && python test_vault_error_integration.py
 	cd tests/integration && export ANSIBLE_COLLECTIONS_PATH=$(shell pwd)/../.. && python test_vault_integration.py
 
+.PHONY: build-aws-emulator
+build-aws-emulator: ## Build the AWS Emulator container image for integration tests
+	podman build -t aws-emulator:local -f tests/integration/Dockerfile.aws-emulator tests/integration/
+
 .PHONY: integration-test-aws
-integration-test-aws: ## Run AWS Secrets Manager integration tests with LocalStack
+integration-test-aws: ## Run AWS Secrets Manager integration tests with the AWS Emulator
 	@echo "Running AWS Secrets Manager integration tests..."
 	cd tests/integration && export ANSIBLE_COLLECTIONS_PATH=$(shell pwd)/../.. && python test_aws_secrets_integration.py
 

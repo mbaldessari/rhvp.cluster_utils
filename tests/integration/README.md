@@ -1,6 +1,6 @@
 # Integration Tests
 
-This directory contains integration tests that use a real HashiCorp Vault container to test the vault_load_secrets functionality end-to-end.
+This directory contains integration tests that use real service containers to test the vault_load_secrets functionality end-to-end.
 
 ## Prerequisites
 
@@ -47,7 +47,8 @@ python test_vault_integration.py
 - `test_vault_error_integration.py` - Error handling integration test
 
 #### AWS Integration Tests
-- `test_aws_secrets_integration.py` - AWS Secrets Manager integration tests using LocalStack
+- `test_aws_secrets_integration.py` - AWS Secrets Manager integration tests using the AWS Emulator
+- `Dockerfile.aws-emulator` - Dockerfile for building the AWS Emulator container image
 - `aws-test-data/` - Test data directory with sample AWS configuration files
 
 #### Kubernetes Integration Tests
@@ -69,11 +70,12 @@ The Vault tests use a Vault container configured with:
 - **KV Engine**: v2 enabled at `secret/` path
 
 #### AWS Test Configuration
-The AWS tests use LocalStack to simulate AWS Secrets Manager:
-- **Address**: `http://localhost:4566`
-- **Container**: `localstack/localstack:4.4.0` (last version to not require a licenses token)
-- **Services**: AWS Secrets Manager enabled
-- **Mode**: Development mode (no persistence)
+The AWS tests use the AWS Emulator to simulate AWS Secrets Manager:
+- **Address**: `https://localhost:9297`
+- **Image**: Built from `Dockerfile.aws-emulator` (Amazon Linux 2023 + official AWS Emulator RPM)
+- **TLS**: Self-signed certificate, CA bundle at `~/.aws/emulator/9297/ca.pem`
+- **Auth**: Disabled (`--auth off`), any credentials accepted
+- **Mode**: In-memory (no persistence)
 
 #### Kubernetes Test Configuration
 The Kubernetes tests use Kind (Kubernetes in Podman):
@@ -95,8 +97,8 @@ The Kubernetes tests use Kind (Kubernetes in Podman):
 8. **Error Handling**: Missing optional files are handled gracefully
 
 #### AWS Test Scenarios
-1. **LocalStack Setup**: LocalStack container starts and Secrets Manager becomes available
-2. **AWS CLI Integration**: AWS CLI commands work with LocalStack endpoint
+1. **Emulator Setup**: AWS Emulator image is built and container starts with TLS
+2. **AWS CLI Integration**: AWS CLI commands work with the emulator endpoint
 3. **Secret Creation**: Secrets are properly created in AWS Secrets Manager format
 4. **Field Processing**: File and INI field instructions are processed correctly
 5. **Optional Fields**: Missing optional files don't cause test failures
@@ -160,8 +162,8 @@ podman info
 podman ps
 
 # View container logs
-podman logs vault-test      # Vault integration tests
-podman logs localstack-test # AWS integration tests
+podman logs vault-test         # Vault integration tests
+podman logs aws-emulator-test  # AWS integration tests
 ```
 
 ### Service-Specific Issues
@@ -175,16 +177,16 @@ curl http://localhost:8200/v1/sys/health
 podman ps -f name=vault-test
 ```
 
-**AWS/LocalStack Issues:**
+**AWS Emulator Issues:**
 ```bash
-# Test LocalStack connection
-curl http://localhost:4566/_localstack/health
+# Test AWS Emulator connection
+curl --cacert ~/.aws/emulator/9297/ca.pem https://127.0.0.1:9297/__admin/health
 
-# Check LocalStack container status
-podman ps -f name=localstack-test
+# Check AWS Emulator container status
+podman ps -f name=aws-emulator-test
 
 # Test AWS CLI connectivity
-aws secretsmanager list-secrets --endpoint-url http://localhost:4566
+AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem aws secretsmanager list-secrets --endpoint-url https://127.0.0.1:9297
 ```
 
 **Kubernetes/Kind Issues:**
@@ -204,7 +206,7 @@ kubectl cluster-info --context kind-vault-secrets-test
 If default ports are already in use, you can modify them in the test files:
 
 - **Vault (8200)**: Update `cls.vault_addr` in test classes
-- **LocalStack (4566)**: Update `cls.localstack_port` in AWS test classes
+- **AWS Emulator (9297)**: Update `cls.emulator_port` in AWS test classes
 - **Kind**: Uses random ports for API server, no conflicts expected
 
 ## Make Targets
@@ -212,6 +214,7 @@ If default ports are already in use, you can modify them in the test files:
 - `make integration-test-setup` - Install Python dependencies
 - `make integration-test` - Run basic integration tests
 - `make integration-test-full` - Run all integration tests
+- `make build-aws-emulator` - Build the AWS Emulator container image
 - `make test-all` - Run unit tests + integration tests
 
 ## CI/CD Considerations

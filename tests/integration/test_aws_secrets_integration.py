@@ -16,11 +16,12 @@
 # under the License.
 
 """
-Integration tests for AWS Secrets Manager using LocalStack
+Integration tests for AWS Secrets Manager using the AWS Emulator
 """
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,60 +34,70 @@ import yaml
 
 
 class TestAWSSecretsManagerIntegration(unittest.TestCase):
-    """Test AWS Secrets Manager integration using LocalStack"""
+    """Test AWS Secrets Manager integration using the AWS Emulator"""
 
     @classmethod
     def setUpClass(cls):
-        """Set up LocalStack for the entire test class"""
-        print("Setting up LocalStack for AWS Secrets Manager integration tests...")
+        """Set up the AWS Emulator for the entire test class"""
+        print("Setting up AWS Emulator for AWS Secrets Manager integration tests...")
 
         cls.test_dir = Path(__file__).parent
         cls.collection_root = cls.test_dir.parent.parent
-        cls.container_name = "localstack-test"
-        cls.localstack_port = "4566"
+        cls.container_name = "aws-emulator-test"
+        cls.emulator_port = "9297"
+        cls.image_name = "aws-emulator:local"
+        cls.emulator_home = Path.home() / ".aws" / "emulator" / cls.emulator_port
+        cls.ca_bundle_path = cls.emulator_home / "ca.pem"
 
         # Set up AWS environment variables
         cls.aws_env = {
-            "AWS_ENDPOINT_URL": f"http://127.0.0.1:{cls.localstack_port}",
+            "AWS_ENDPOINT_URL": f"https://127.0.0.1:{cls.emulator_port}",
+            "AWS_CA_BUNDLE": str(cls.ca_bundle_path),
             "AWS_ACCESS_KEY_ID": "test",
             "AWS_SECRET_ACCESS_KEY": "test",
             "AWS_DEFAULT_REGION": "us-east-1",
-            "AWS_SIMULATION_MODE": "true",
+            "AWS_EC2_METADATA_DISABLED": "true",
+            "AWS_DISABLE_HOST_PREFIX_INJECTION": "true",
         }
 
         # Apply environment variables
         for key, value in cls.aws_env.items():
             os.environ[key] = value
 
-        # Start LocalStack using direct Docker commands
-        cls._start_localstack()
+        # Build the emulator image if needed
+        cls._build_emulator_image()
 
-        # Wait for LocalStack to be ready
-        cls._wait_for_localstack()
+        # Start the AWS Emulator
+        cls._start_emulator()
+
+        # Wait for emulator to be ready
+        cls._wait_for_emulator()
 
         # Test connectivity
         cls._test_connectivity()
 
-        print("LocalStack is ready for testing")
+        print("AWS Emulator is ready for testing")
 
     @classmethod
     def tearDownClass(cls):
-        """Clean up LocalStack after all tests"""
-        print("Cleaning up LocalStack...")
+        """Clean up the AWS Emulator after all tests"""
+        print("Cleaning up AWS Emulator...")
 
         # Clean up test data
         cls._cleanup_test_data()
 
-        # Stop LocalStack
-        cls._stop_localstack()
+        # Stop the emulator
+        cls._stop_emulator()
 
         # Clean up environment variables
         for key in [
             "AWS_ENDPOINT_URL",
+            "AWS_CA_BUNDLE",
             "AWS_ACCESS_KEY_ID",
             "AWS_SECRET_ACCESS_KEY",
             "AWS_DEFAULT_REGION",
-            "AWS_SIMULATION_MODE",
+            "AWS_EC2_METADATA_DISABLED",
+            "AWS_DISABLE_HOST_PREFIX_INJECTION",
         ]:
             os.environ.pop(key, None)
 
@@ -96,8 +107,8 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
         self._cleanup_test_data()
 
     @classmethod
-    def _is_localstack_running(cls):
-        """Check if LocalStack container is running"""
+    def _is_emulator_running(cls):
+        """Check if the AWS Emulator container is running"""
         result = subprocess.run(
             ["podman", "ps", "--format", "table {{.Names}}"],
             capture_output=True,
@@ -107,12 +118,47 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
         return cls.container_name in result.stdout
 
     @classmethod
-    def _start_localstack(cls):
-        """Start LocalStack container using direct Docker commands"""
-        print("Starting LocalStack container...")
+    def _build_emulator_image(cls):
+        """Build the AWS Emulator container image if it doesn't already exist"""
+        result = subprocess.run(
+            ["podman", "image", "exists", cls.image_name],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            print("AWS Emulator image already exists, skipping build")
+            return
 
-        if cls._is_localstack_running():
-            print("LocalStack container is already running")
+        print("Building AWS Emulator image...")
+        dockerfile = cls.test_dir / "Dockerfile.aws-emulator"
+        result = subprocess.run(
+            [
+                "podman",
+                "build",
+                "-t",
+                cls.image_name,
+                "-f",
+                str(dockerfile),
+                str(cls.test_dir),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        if result.returncode != 0:
+            raise Exception(f"Failed to build AWS Emulator image: {result.stderr}")
+
+        print("AWS Emulator image built successfully")
+
+    @classmethod
+    def _start_emulator(cls):
+        """Start the AWS Emulator container"""
+        print("Starting AWS Emulator container...")
+
+        if cls._is_emulator_running():
+            print("AWS Emulator container is already running")
             return
 
         # Remove any existing stopped container
@@ -123,7 +169,16 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
             check=False,
         )
 
-        # Start LocalStack container
+        # Clear stale cert/credential files from previous runs
+        if cls.emulator_home.exists():
+            shutil.rmtree(cls.emulator_home)
+
+        # Ensure the host-side emulator directory exists
+        emulator_base = Path.home() / ".aws" / "emulator"
+        emulator_base.mkdir(parents=True, exist_ok=True)
+
+        # Start the emulator container
+        emulator_internal_home = "/home/emulator"
         result = subprocess.run(
             [
                 "podman",
@@ -132,14 +187,14 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "--name",
                 cls.container_name,
                 "-p",
-                f"{cls.localstack_port}:4566",
-                "-e",
-                "SERVICES=secretsmanager",
-                "-e",
-                "DEBUG=1",
-                "-e",
-                "PERSISTENCE=0",
-                "docker.io/localstack/localstack:4.4.0",
+                f"{cls.emulator_port}:9297",
+                "--memory=2g",
+                "--memory-swap=2g",
+                "-v",
+                f"{emulator_base}:{emulator_internal_home}/.aws/emulator:z",
+                cls.image_name,
+                "--auth",
+                "off",
             ],
             capture_output=True,
             text=True,
@@ -147,16 +202,16 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
         )
 
         if result.returncode != 0:
-            raise Exception(f"Failed to start LocalStack container: {result.stderr}")
+            raise Exception(f"Failed to start AWS Emulator container: {result.stderr}")
 
-        print("LocalStack container started")
+        print("AWS Emulator container started")
 
     @classmethod
-    def _stop_localstack(cls):
-        """Stop and remove LocalStack container"""
-        print("Stopping LocalStack container...")
+    def _stop_emulator(cls):
+        """Stop and remove the AWS Emulator container"""
+        print("Stopping AWS Emulator container...")
 
-        if cls._is_localstack_running():
+        if cls._is_emulator_running():
             subprocess.run(
                 ["podman", "stop", cls.container_name],
                 capture_output=True,
@@ -169,55 +224,60 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            print("LocalStack container stopped and removed")
+            print("AWS Emulator container stopped and removed")
         else:
-            print("LocalStack container is not running")
+            print("AWS Emulator container is not running")
 
     @classmethod
-    def _wait_for_localstack(cls, timeout=60):
-        """Wait for LocalStack to be ready"""
-        print("Waiting for LocalStack to be ready...")
+    def _wait_for_emulator(cls, timeout=90):
+        """Wait for the AWS Emulator to be ready"""
+        print("Waiting for AWS Emulator to be ready...")
         start_time = time.time()
+
+        # Phase 1: Wait for the ca.pem file to appear
+        while time.time() - start_time < timeout:
+            if cls.ca_bundle_path.exists() and cls.ca_bundle_path.stat().st_size > 0:
+                break
+            time.sleep(1)
+        else:
+            raise TimeoutError(
+                f"AWS Emulator ca.pem not found at {cls.ca_bundle_path} "
+                f"within {timeout}s"
+            )
+
+        # Phase 2: Poll the health endpoint using the generated CA cert
         last_exc = None
-        last_status = None
         while time.time() - start_time < timeout:
             try:
                 response = requests.get(
-                    f"http://127.0.0.1:{cls.localstack_port}/_localstack/health",
+                    f"https://127.0.0.1:{cls.emulator_port}/__admin/health",
+                    verify=str(cls.ca_bundle_path),
                     timeout=5,
                 )
                 if response.status_code == 200:
-                    health_data = response.json()
-                    if (
-                        health_data.get("services", {}).get("secretsmanager")
-                        == "available"
-                    ):
-                        print("LocalStack Secrets Manager is ready!")
-                        return
-                last_status = response.status_code
-                last_exc = None
+                    print("AWS Emulator is ready!")
+                    return
             except requests.RequestException as exc:
                 last_exc = exc
             time.sleep(2)
-        url = f"http://127.0.0.1:{cls.localstack_port}/_localstack/health"
-        detail = f"exception: {last_exc}" if last_exc else f"status code: {last_status}"
+
+        url = f"https://127.0.0.1:{cls.emulator_port}/__admin/health"
+        detail = f"exception: {last_exc}" if last_exc else "unknown error"
         raise TimeoutError(
-            f"LocalStack at {url} did not become ready within {timeout}s. Last {detail}"
+            f"AWS Emulator at {url} did not become ready within {timeout}s. "
+            f"Last {detail}"
         ) from last_exc
 
     @classmethod
     def _test_connectivity(cls):
-        """Test AWS CLI connectivity to LocalStack"""
-        print("Testing AWS CLI connectivity to LocalStack...")
+        """Test AWS CLI connectivity to the AWS Emulator"""
+        print("Testing AWS CLI connectivity to the AWS Emulator...")
 
-        # Test by listing secrets (should return empty list)
         result = subprocess.run(
             [
                 "aws",
                 "secretsmanager",
                 "list-secrets",
-                "--endpoint-url",
-                f"http://127.0.0.1:{cls.localstack_port}",
             ],
             capture_output=True,
             text=True,
@@ -232,17 +292,14 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
 
     @classmethod
     def _cleanup_test_data(cls):
-        """Clean up test data from LocalStack"""
+        """Clean up test data from the AWS Emulator"""
         print("Cleaning up test data...")
 
-        # List and delete all secrets
         result = subprocess.run(
             [
                 "aws",
                 "secretsmanager",
                 "list-secrets",
-                "--endpoint-url",
-                f"http://127.0.0.1:{cls.localstack_port}",
                 "--query",
                 "SecretList[].Name",
                 "--output",
@@ -266,8 +323,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                             "--secret-id",
                             secret_name,
                             "--force-delete-without-recovery",
-                            "--endpoint-url",
-                            f"http://127.0.0.1:{cls.localstack_port}",
                         ],
                         capture_output=True,
                         text=True,
@@ -278,7 +333,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
         print("Test data cleanup completed")
 
     def test_aws_secrets_manager_basic_functionality(self):
-        """Test basic AWS Secrets Manager functionality with LocalStack"""
+        """Test basic AWS Secrets Manager functionality with the AWS Emulator"""
 
         # Create a test secret using AWS CLI
         secret_data = {
@@ -298,8 +353,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "Test secret for integration testing",
                 "--secret-string",
                 json.dumps(secret_data),
-                "--endpoint-url",
-                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -318,8 +371,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "get-secret-value",
                 "--secret-id",
                 "test-basic-secret",
-                "--endpoint-url",
-                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -398,11 +449,13 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
       rhvp.cluster_utils.vault_load_secrets:
         values_secrets: "{test_values_file}"
       environment:
-        AWS_ENDPOINT_URL: "http://127.0.0.1:4566"
+        AWS_ENDPOINT_URL: "https://127.0.0.1:{self.emulator_port}"
+        AWS_CA_BUNDLE: "{self.ca_bundle_path}"
         AWS_ACCESS_KEY_ID: "test"
         AWS_SECRET_ACCESS_KEY: "test"
         AWS_DEFAULT_REGION: "us-east-1"
-        AWS_SIMULATION_MODE: "true"
+        AWS_EC2_METADATA_DISABLED: "true"
+        AWS_DISABLE_HOST_PREFIX_INJECTION: "true"
       register: result
 
     - name: Display result
@@ -462,8 +515,8 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 if os.path.exists(path):
                     os.unlink(path)
 
-        # Verify secrets were created in LocalStack
-        self._verify_secrets_in_localstack()
+        # Verify secrets were created in the emulator
+        self._verify_secrets_in_emulator()
 
     def test_aws_secrets_with_optional_fields(self):
         """Test AWS secrets with optional fields"""
@@ -502,11 +555,13 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
       rhvp.cluster_utils.vault_load_secrets:
         values_secrets: "{test_values_file}"
       environment:
-        AWS_ENDPOINT_URL: "http://127.0.0.1:4566"
+        AWS_ENDPOINT_URL: "https://127.0.0.1:{self.emulator_port}"
+        AWS_CA_BUNDLE: "{self.ca_bundle_path}"
         AWS_ACCESS_KEY_ID: "test"
         AWS_SECRET_ACCESS_KEY: "test"
         AWS_DEFAULT_REGION: "us-east-1"
-        AWS_SIMULATION_MODE: "true"
+        AWS_EC2_METADATA_DISABLED: "true"
+        AWS_DISABLE_HOST_PREFIX_INJECTION: "true"
       register: result
 
     - name: Display result
@@ -569,11 +624,13 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
       rhvp.cluster_utils.vault_load_secrets:
         values_secrets: "{test_values_file}"
       environment:
-        AWS_ENDPOINT_URL: "http://127.0.0.1:4566"
+        AWS_ENDPOINT_URL: "https://127.0.0.1:{self.emulator_port}"
+        AWS_CA_BUNDLE: "{self.ca_bundle_path}"
         AWS_ACCESS_KEY_ID: "test"
         AWS_SECRET_ACCESS_KEY: "test"
         AWS_DEFAULT_REGION: "us-east-1"
-        AWS_SIMULATION_MODE: "true"
+        AWS_EC2_METADATA_DISABLED: "true"
+        AWS_DISABLE_HOST_PREFIX_INJECTION: "true"
       register: result
 
     - name: Display result
@@ -624,11 +681,11 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
             if os.path.exists(test_config_file):
                 os.unlink(test_config_file)
 
-        # Verify ini+base64 secrets were created in LocalStack
-        self._verify_ini_base64_secrets_in_localstack()
+        # Verify ini+base64 secrets were created in the emulator
+        self._verify_ini_base64_secrets_in_emulator()
 
-    def _verify_ini_base64_secrets_in_localstack(self):
-        """Verify that ini+base64:// secrets were properly stored in LocalStack"""
+    def _verify_ini_base64_secrets_in_emulator(self):
+        """Verify that ini+base64:// secrets were properly stored"""
 
         # List all secrets
         result = subprocess.run(
@@ -636,8 +693,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "aws",
                 "secretsmanager",
                 "list-secrets",
-                "--endpoint-url",
-                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -675,8 +730,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                         "get-secret-value",
                         "--secret-id",
                         secret_name,
-                        "--endpoint-url",
-                        "http://127.0.0.1:4566",
                     ],
                     capture_output=True,
                     text=True,
@@ -685,19 +738,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
 
                 if result.returncode == 0:
                     response = json.loads(result.stdout)
-                    secret_string = response["SecretString"]
-
-                    try:
-                        secret_data = json.loads(secret_string)
-                    except json.JSONDecodeError:
-                        # LocalStack sometimes returns Python dict format
-                        import ast
-
-                        try:
-                            secret_data = ast.literal_eval(secret_string)
-                        except (ValueError, SyntaxError):
-                            print("Warning: Could not parse secret data")
-                            break
+                    secret_data = json.loads(response["SecretString"])
 
                     # Verify plain ini:// value (should be plain text)
                     self.assertIn("plain_value", secret_data)
@@ -753,8 +794,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                         "get-secret-value",
                         "--secret-id",
                         secret_name,
-                        "--endpoint-url",
-                        "http://127.0.0.1:4566",
                     ],
                     capture_output=True,
                     text=True,
@@ -763,18 +802,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
 
                 if result.returncode == 0:
                     response = json.loads(result.stdout)
-                    secret_string = response["SecretString"]
-
-                    try:
-                        secret_data = json.loads(secret_string)
-                    except json.JSONDecodeError:
-                        import ast
-
-                        try:
-                            secret_data = ast.literal_eval(secret_string)
-                        except (ValueError, SyntaxError):
-                            print("Warning: Could not parse registry secret data")
-                            break
+                    secret_data = json.loads(response["SecretString"])
 
                     # Verify registry data
                     self.assertEqual(
@@ -793,10 +821,10 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
 
                     break
 
-        print("✅ All AWS Secrets Manager ini+base64:// secrets verified successfully!")
+        print("All AWS Secrets Manager ini+base64:// secrets verified successfully!")
 
-    def _verify_secrets_in_localstack(self):
-        """Verify that secrets were properly stored in LocalStack"""
+    def _verify_secrets_in_emulator(self):
+        """Verify that secrets were properly stored"""
 
         # List all secrets
         result = subprocess.run(
@@ -804,8 +832,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 "aws",
                 "secretsmanager",
                 "list-secrets",
-                "--endpoint-url",
-                "http://127.0.0.1:4566",
             ],
             capture_output=True,
             text=True,
@@ -838,8 +864,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                         "get-secret-value",
                         "--secret-id",
                         secret_name,
-                        "--endpoint-url",
-                        "http://127.0.0.1:4566",
                     ],
                     capture_output=True,
                     text=True,
@@ -848,24 +872,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
 
                 if result.returncode == 0:
                     response = json.loads(result.stdout)
-
-                    # Handle LocalStack's malformed JSON output
-                    secret_string = response["SecretString"]
-                    try:
-                        secret_data = json.loads(secret_string)
-                    except json.JSONDecodeError:
-                        # LocalStack sometimes returns Python dict format instead of JSON
-                        # Try to parse it as a Python literal
-                        import ast
-
-                        try:
-                            secret_data = ast.literal_eval(secret_string)
-                        except (ValueError, SyntaxError):
-                            # If both fail, we'll skip the detailed verification
-                            print(
-                                "Warning: Could not parse secret data, skipping detailed verification"
-                            )
-                            break
+                    secret_data = json.loads(response["SecretString"])
 
                     # Verify some expected fields
                     self.assertIn("username", secret_data)
@@ -878,7 +885,7 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    # Check if LocalStack is available
+    # Check if Podman is available
     try:
         result = subprocess.run(
             ["podman", "--version"], capture_output=True, text=True, check=False

@@ -1,6 +1,6 @@
 # AWS Secrets Manager Integration Test Data
 
-This directory contains test data files for AWS Secrets Manager integration testing using LocalStack.
+This directory contains test data files for AWS Secrets Manager integration testing using the AWS Emulator.
 
 ## Test Files
 
@@ -34,11 +34,11 @@ Sample INI configuration file for testing `ini://` field instructions with multi
 
 These files are used by the integration tests in `test_aws_secrets_integration.py`. The tests will:
 
-1. Start a LocalStack container simulating AWS Secrets Manager
+1. Build and start an AWS Emulator container
 2. Load these configuration files
 3. Test secret creation and field value extraction
 4. Verify AWS CLI command generation
-5. Clean up the LocalStack environment
+5. Clean up the emulator environment
 
 ## Running Tests
 
@@ -55,8 +55,8 @@ python test_aws_secrets_integration.py
 
 ## Prerequisites
 
-- Docker (for LocalStack)
+- Podman (for the AWS Emulator container)
 - AWS CLI
-- Python packages: boto3, pyyaml
+- Python packages: pyyaml, requests
 
-The tests will automatically skip if Docker or AWS CLI are not available.
+The tests will fail if Podman or AWS CLI are not available.
