@@ -51,9 +51,9 @@ test: ansible-sanitytest ansible-unittest integration-test-all test-converter ##
 .PHONY: integration-test-kubernetes
 integration-test-kubernetes: ## Run Kubernetes secretstore integration tests with kind
 	@echo "Deleting existing kind clusters"
-	-kind delete clusters vault-secrets-test
+	-KIND_EXPERIMENTAL_PROVIDER=podman kind delete clusters vault-secrets-test
 	@echo "Running Kubernetes secretstore integration tests..."
-	cd tests/integration && export ANSIBLE_COLLECTIONS_PATH=$(shell pwd)/../.. && python test_kubernetes_integration.py
+	cd tests/integration && export ANSIBLE_COLLECTIONS_PATH=$(shell pwd)/../.. && export KIND_EXPERIMENTAL_PROVIDER=podman && python test_kubernetes_integration.py
 
 .PHONY: integration-test-vault
 integration-test-vault: ## Run full integration tests including Ansible playbook tests
