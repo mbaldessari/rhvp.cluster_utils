@@ -21,7 +21,6 @@ Integration tests for AWS Secrets Manager using the AWS Emulator
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -169,16 +168,6 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
             check=False,
         )
 
-        # Clear stale cert/credential files from previous runs
-        if cls.emulator_home.exists():
-            shutil.rmtree(cls.emulator_home)
-
-        # Ensure the host-side emulator directory exists
-        emulator_base = Path.home() / ".aws" / "emulator"
-        emulator_base.mkdir(parents=True, exist_ok=True)
-
-        # Start the emulator container
-        emulator_internal_home = "/home/emulator"
         result = subprocess.run(
             [
                 "podman",
@@ -190,10 +179,10 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
                 f"{cls.emulator_port}:9297",
                 "--memory=2g",
                 "--memory-swap=2g",
-                "-v",
-                f"{emulator_base}:{emulator_internal_home}/.aws/emulator:z",
                 cls.image_name,
                 "--auth",
+                "off",
+                "--telemetry",
                 "off",
             ],
             capture_output=True,
@@ -234,18 +223,39 @@ class TestAWSSecretsManagerIntegration(unittest.TestCase):
         print("Waiting for AWS Emulator to be ready...")
         start_time = time.time()
 
-        # Phase 1: Wait for the ca.pem file to appear
+        # Ensure the host-side directory for the CA cert exists
+        cls.emulator_home.mkdir(parents=True, exist_ok=True)
+
+        # Phase 1: Extract ca.pem from the container (it generates TLS certs on startup)
+        container_ca_path = "/home/emulator/.aws/emulator/9297/ca.pem"
         while time.time() - start_time < timeout:
-            if cls.ca_bundle_path.exists() and cls.ca_bundle_path.stat().st_size > 0:
+            result = subprocess.run(
+                [
+                    "podman",
+                    "cp",
+                    f"{cls.container_name}:{container_ca_path}",
+                    str(cls.ca_bundle_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode == 0 and cls.ca_bundle_path.exists():
                 break
-            time.sleep(1)
+            time.sleep(2)
         else:
+            logs = subprocess.run(
+                ["podman", "logs", cls.container_name],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
             raise TimeoutError(
-                f"AWS Emulator ca.pem not found at {cls.ca_bundle_path} "
-                f"within {timeout}s"
+                f"Could not extract ca.pem from container within {timeout}s. "
+                f"Container logs:\n{logs.stderr or logs.stdout}"
             )
 
-        # Phase 2: Poll the health endpoint using the generated CA cert
+        # Phase 2: Poll the health endpoint using the extracted CA cert
         last_exc = None
         while time.time() - start_time < timeout:
             try:
