@@ -8,8 +8,8 @@ jobs:
     name: Conversion utility tests
     strategy:
       matrix:
-        python-version: [3.12.6]
-        ansible-core: ["2.16.*"]
+        python-version: [3.14.10]
+        ansible-core: ["2.20.*"]
     runs-on: ubuntu-latest
     permissions:
       contents: read
